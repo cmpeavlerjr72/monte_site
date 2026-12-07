@@ -13,7 +13,10 @@ import { useSession, supabaseEnabled } from "../lib/supabase";
 import { deskFetch } from "../lib/deskAccess";
 import AuthPanel from "../components/AuthPanel";
 import { PageHeader } from "../components/ui";
-import { TopStrip, FilamentSection, OrdersSection, PlatesSection, ScheduleSection, AdsSection, ListingsSection, TodoSection } from "../components/etsy/EtsyParts";
+import { TopStrip, FilamentSection, AdsSection, ListingsSection, TodoSection } from "../components/etsy/EtsyParts";
+import { OrdersSection } from "../components/etsy/EtsyOrders";
+import { ScheduleSection } from "../components/etsy/EtsyCalendar";
+import { ImgCtx, makeImgLookup } from "../components/etsy/EtsyImg";
 import { EMPTY_STATE, ordersOf, orderIndex, section, type EtsyState, type Feed } from "../components/etsy/etsyData";
 import "../styles/etsy.css";
 
@@ -69,6 +72,16 @@ export default function Etsy() {
     if (status) marks[id] = { status, at: new Date().toISOString() }; else delete marks[id];
     commit({ ...latest.current, plate_marks: marks });
   }, [commit]);
+  const onPart = useCallback((key: string, qty: number | null) => {
+    const marks = { ...latest.current.part_marks };
+    if (qty == null) delete marks[key]; else marks[key] = qty;
+    commit({ ...latest.current, part_marks: marks });
+  }, [commit]);
+  const onOverride = useCallback((date: string, wins: { start: string; end: string }[] | null) => {
+    const ov = { ...latest.current.availability_overrides };
+    if (wins) ov[date] = wins; else delete ov[date];
+    commit({ ...latest.current, availability_overrides: ov });
+  }, [commit]);
   const onNote = useCallback((id: string, text: string) => {
     const notes = { ...latest.current.order_notes };
     if (text.trim()) notes[id] = text; else delete notes[id];
@@ -94,6 +107,7 @@ export default function Etsy() {
   const orders = ordersOf(feed);
   const hues = orderIndex(orders);
   return (
+    <ImgCtx.Provider value={makeImgLookup(feed, PREVIEW)}>
     <div className="etsy-page">
       <PageHeader kicker="Private" title="Shop dashboard" sub={section(feed, "shop")?.name || "Etsy shop"}
         actions={<button className="ui-btn" onClick={load}>Refresh</button>} />
@@ -101,13 +115,13 @@ export default function Etsy() {
       {err && <div className="etsy-err">Couldn't refresh: {err}</div>}
       {saveErr && <div className="etsy-err">{saveErr}</div>}
       <TopStrip feed={feed} orders={orders} now={now} />
-      <OrdersSection orders={orders} st={st} now={now} hues={hues} onNote={onNote} error={section(feed, "orders")?.error} />
-      <PlatesSection orders={orders} st={st} hues={hues} onMark={onMark} />
-      <ScheduleSection feed={feed} orders={orders} hues={hues} now={now} />
+      <OrdersSection orders={orders} st={st} now={now} hues={hues} onNote={onNote} onMark={onMark} onPart={onPart} error={section(feed, "orders")?.error} />
+      <ScheduleSection feed={feed} orders={orders} hues={hues} now={now} st={st} onOverride={onOverride} />
       <FilamentSection feed={feed} />
       <AdsSection feed={feed} orders={orders} />
       <ListingsSection feed={feed} />
       <TodoSection st={st} onChange={(todos) => commit({ ...latest.current, todos })} />
     </div>
+    </ImgCtx.Provider>
   );
 }

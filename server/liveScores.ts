@@ -6126,6 +6126,16 @@ registerEtsy(app, {
   isOwner: (uid: string) => PORTAL_OWNER_UIDS.has(uid) || SIMBOOK_OWNER_UIDS.has(uid),
   readObject: previewObject,
   putJson: deskPutJson,
+  signPaths: async (paths: string[], ttlSec: number) => {
+    const out: Record<string, string> = {};
+    if (!supa || !paths.length) return out;
+    const { data } = await supa.storage.from(PREVIEW_BUCKET).createSignedUrls(paths, ttlSec);
+    for (const r of data || []) {
+      if (!r.path || !r.signedUrl || r.error) continue;
+      out[r.path] = /^https?:/.test(r.signedUrl) ? r.signedUrl : `${SUPABASE_URL}/storage/v1${r.signedUrl}`;
+    }
+    return out;
+  },
 });
 
 app.get("/api/desk/me", (req: Request, res: Response) => {

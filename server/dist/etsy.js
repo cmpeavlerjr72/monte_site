@@ -30,9 +30,66 @@ export function cleanEtsyState(b) {
     const todos = (Array.isArray(b?.todos) ? b.todos : []).slice(0, 200).map((t) => ({
         id: str(t?.id, 40) || String(Date.now()), text: str(t?.text, 300), done: Boolean(t?.done), at: str(t?.at, 40),
     })).filter((t) => t.text);
-    return { plate_marks: marks, order_notes: notes, todos, updated: new Date().toISOString() };
+    const partMarks = {};
+    for (const [k, v] of Object.entries(b?.part_marks && typeof b.part_marks === "object" ? b.part_marks : {}).slice(0, 1000)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0 && n <= 999)
+            partMarks[str(k, 80)] = Math.round(n);
+    }
+    const hhmm = (v) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "");
+    const overrides = {};
+    for (const [k, v] of Object.entries(b?.availability_overrides && typeof b.availability_overrides === "object" ? b.availability_overrides : {}).slice(0, 120)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(v))
+            continue;
+        overrides[k] = v.slice(0, 6).map((w) => ({ start: hhmm(w?.start), end: hhmm(w?.end) })).filter((w) => w.start && w.end);
+    }
+    return { plate_marks: marks, order_notes: notes, todos, part_marks: partMarks, availability_overrides: overrides, updated: new Date().toISOString() };
 }
+const SIGN_TTL = 15 * 60;
+const signCache = new Map();
 export function registerEtsy(app, d) {
+    /** {key: signed url} for the feed's images, or null when there is nothing to sign. Cached per path for 5 minutes. */
+    async function imageUrls(buf) {
+        if (!d.signPaths)
+            return null;
+        let imgs;
+        try {
+            imgs = JSON.parse(buf.toString("utf8"))?.images;
+        }
+        catch {
+            return null;
+        }
+        if (!imgs || typeof imgs !== "object")
+            return null;
+        const byPath = new Map();
+        for (const [k, v] of Object.entries(imgs).slice(0, 400)) {
+            const p = typeof v?.path === "string" ? v.path : "";
+            if (!/^_etsy\/img\/[\w.\-/]+$/.test(p) || p.includes(".."))
+                continue; // only the dashboard's own image folder
+            byPath.set(p, [...(byPath.get(p) || []), k]);
+        }
+        const now = Date.now();
+        const out = {};
+        const need = [];
+        for (const [p, keys] of byPath) {
+            const hit = signCache.get(p);
+            if (hit && hit.exp > now)
+                keys.forEach((k) => { out[k] = hit.url; });
+            else
+                need.push(p);
+        }
+        if (need.length) {
+            const signed = await d.signPaths(need, SIGN_TTL).catch(() => ({}));
+            for (const p of need) {
+                const url = signed[p];
+                if (!url)
+                    continue;
+                signCache.set(p, { url, exp: now + 5 * 60_000 });
+                byPath.get(p).forEach((k) => { out[k] = url; });
+            }
+        }
+        return out;
+    }
     /** 401 / 403 / 503 answered here; true when the caller may go on. */
     const gate = (req, res) => {
         res.set("Cache-Control", "no-store");
@@ -52,6 +109,20 @@ export function registerEtsy(app, d) {
         }
         return u.id;
     };
+    app.get("/api/etsy/me", (req, res) => {
+        res.set("Cache-Control", "no-store");
+        res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        if (!d.accountsOn) {
+            res.status(503).json({ error: "accounts_off" });
+            return;
+        }
+        const u = d.userOf(req);
+        if (!u) {
+            res.status(401).json({ error: "sign_in", message: "Sign in first." });
+            return;
+        }
+        res.json({ owner: d.isOwner(u.id) });
+    });
     app.get("/api/etsy/feed", async (req, res) => {
         if (!gate(req, res))
             return;
@@ -62,7 +133,20 @@ export function registerEtsy(app, d) {
                 res.status(404).json({ error: "no_feed", message: "No shop feed has been pushed yet." });
                 return;
             }
-            res.type("application/json").send(buf);
+            const urls = await imageUrls(buf);
+            if (!urls) {
+                res.type("application/json").send(buf);
+                return;
+            }
+            let feed;
+            try {
+                feed = JSON.parse(buf.toString("utf8"));
+            }
+            catch {
+                res.type("application/json").send(buf);
+                return;
+            }
+            res.json({ ...feed, image_urls: urls });
         }
         catch {
             res.status(502).json({ error: "feed_unreadable", message: "Couldn't read the shop feed." });

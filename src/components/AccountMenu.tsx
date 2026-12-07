@@ -29,6 +29,7 @@ import AuthPanel from "./AuthPanel";
 import { supabase, supabaseEnabled, useProfile, useSession } from "../lib/supabase";
 import { fetchMySettings } from "../lib/userSettings";
 import { useSimbookAccess } from "../lib/simbookAccess";
+import { useEtsyOwner } from "../lib/etsyAccess";
 import { useDeskAccess } from "../lib/deskAccess";
 
 export default function AccountMenu() {
@@ -37,6 +38,7 @@ export default function AccountMenu() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const simbook = useSimbookAccess();
+  const etsyOwner = useEtsyOwner();
   const desk = useDeskAccess();
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -115,6 +117,7 @@ export default function AccountMenu() {
                   Top-level paths — the account is sport-agnostic. */}
               {desk.writer && <Link to="/desk" className="acct-item" role="menuitem">{desk.editor ? "Drafts" : "Writers' desk"}</Link>}
               {simbook.allowed && <Link to="/simbook" className="acct-item" role="menuitem">Sim Book</Link>}
+              {etsyOwner && <Link to="/etsy" className="acct-item" role="menuitem">Etsy</Link>}
               <Link to="/mybook" className="acct-item" role="menuitem">My Book</Link>
               <Link to="/feed" className="acct-item" role="menuitem">Feed</Link>
               <Link to="/me" className="acct-item" role="menuitem">Profile</Link>

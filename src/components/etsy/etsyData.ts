@@ -5,14 +5,15 @@ export type Colour = { name?: string | null; hex?: string | null; grams?: number
 export type Spool = {
   id: string; name: string; material: string; brand: string; hex: string | null; gramsFull: number | null; gramsLeft: number | null;
   pct: number | null; amsSlot: number | null; costPerKg: number | null; source: string | null; low: boolean; note: string | null;
-  needed: number | null; shortBy: number | null;
+  needed: number | null; shortBy: number | null; boughtAs: string | null;
 };
-export type Attempt = { started?: string | null; ended?: string | null; result?: string | null; minutes?: number | null; grams_used?: number | null; note?: string | null };
+export type Attempt = { image?: string | null; started?: string | null; ended?: string | null; result?: string | null; minutes?: number | null; grams_used?: number | null; note?: string | null };
 export type Plate = {
   plate_id: string; name?: string | null; file?: string | null; est_minutes?: number | null; grams?: number | null;
   colours?: Colour[] | null; status?: string | null; attempts?: Attempt[] | null; accepted_at?: string | null;
-  parts?: string[] | null; kind?: string | null; thumb?: string | null; replaced_by?: string | null; note?: string | null;
+  parts?: (string | { part_id?: string; qty?: number })[] | null; kind?: string | null; thumb?: string | null; image?: string | null; replaced_by?: string | null; note?: string | null;
 };
+export type Part = { part_id: string; name: string; group?: string | null; qty_needed: number; qty_approved: number; image?: string | null; plate_ids?: string[] | null };
 export type Costs = {
   total_with_tax?: number | null; tax?: number | null; revenue?: number | null;
   etsy_fees?: { total?: number | null; transaction?: number | null; processing?: number | null; listing?: number | null; other?: number | null } | null;
@@ -26,6 +27,7 @@ export type Order = {
   receipt_id: number | string; title: string; buyer: string; ship_by: string | null; days_left: number | null; created: string | null;
   costs: Costs | null; plates: Plate[]; progress: { minutes_total?: number | null; minutes_accepted?: number | null; pct?: number | null } | null;
   projected_finish: string | null; slack_hours: number | null; on_time: boolean | null; note: string | null; open: boolean;
+  hero: string[]; parts: Part[];
 };
 export type Block = {
   plate_id?: string; order_id?: string | number; order_label?: string; name?: string; start: string; end: string; minutes?: number;
@@ -36,8 +38,10 @@ export type EtsyState = {
   plate_marks: Record<string, { status: string; at: string }>;
   order_notes: Record<string, string>;
   todos: { id: string; text: string; done: boolean; at: string }[];
+  part_marks: Record<string, number>;
+  availability_overrides: Record<string, { start: string; end: string }[]>;
 };
-export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [] };
+export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [], part_marks: {}, availability_overrides: {} };
 
 export type Feed = any;
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
@@ -63,6 +67,7 @@ export function spoolsOf(f: Feed): Spool[] {
       hex: s.colour_hex ?? null, gramsFull: num(s.grams_full), gramsLeft: num(s.grams_left), pct: num(s.pct_left),
       amsSlot: num(s.ams_slot), costPerKg: num(s.cost_per_kg), source: s.source ?? null, low: Boolean(s.low), note: null,
       needed: num(s.needed_grams ?? s.needed_g), shortBy: num(s.short_by_grams ?? s.short_by_g),
+      boughtAs: typeof s.bought_as === "string" ? s.bought_as : null,
     }));
   }
   // Older feed: filament.items from the ledger CSV, AMS slot matched on colour.
@@ -71,7 +76,7 @@ export function spoolsOf(f: Feed): Spool[] {
     return {
       id: String(i), name: String(s.colour ?? "Unnamed"), material: String(s.material ?? ""), brand: "", hex: s.hex ?? null,
       gramsFull: num(s.bought_g), gramsLeft: num(s.left_g), pct, amsSlot: slotOf.get(i) ?? null, costPerKg: null, source: "ledger",
-      low: s.flag === "low" || (pct != null && pct < 20), note: s.confidence ?? null, needed: num(s.needed_grams ?? s.needed_g), shortBy: num(s.short_by_grams ?? s.short_by_g),
+      low: s.flag === "low" || (pct != null && pct < 20), note: s.confidence ?? null, needed: num(s.needed_grams ?? s.needed_g), shortBy: num(s.short_by_grams ?? s.short_by_g), boughtAs: null,
     };
   });
 }
@@ -88,6 +93,11 @@ export function ordersOf(f: Feed): Order[] {
       costs: costs ?? (num(r.grandtotal) != null ? { total_with_tax: r.grandtotal, tax: num(r.tax), complete: false, notes: ["Only the order total is in the feed so far; no cost breakdown."] } : null),
       plates: arr(r.plates), progress: r.progress ?? null, projected_finish: r.projected_finish ?? null,
       slack_hours: num(r.slack_hours), on_time: typeof r.on_time === "boolean" ? r.on_time : null, note: r.buyer_note ?? null, open,
+      hero: arr(r.hero_images).filter((k) => typeof k === "string"),
+      parts: arr(r.parts).filter((p) => p && p.part_id != null).map((p): Part => ({
+        part_id: String(p.part_id), name: String(p.name ?? p.part_id), group: p.group ?? null, qty_needed: num(p.qty_needed) ?? 1,
+        qty_approved: num(p.qty_approved) ?? 0, image: typeof p.image === "string" ? p.image : null, plate_ids: arr(p.plate_ids).map(String),
+      })),
     };
   };
   return [...arr(o?.open).map((r) => mk(r, true)), ...arr(o?.recent ?? o?.recent_completed).map((r) => mk(r, false))];
@@ -183,4 +193,14 @@ export function warnsOf(raw: unknown): Warn[] {
     const head = t.split(":")[0].replace(/\s*\(.*$/, "").slice(0, 20);
     return { level: lvl, short: (/rough|estimate/i.test(t) ? `${head}: rough date` : /unknown/i.test(t) ? `${head}: stock unknown` : short).slice(0, 40), detail: t };
   });
+}
+
+/** Approved count of a part: the page's own mark wins over the feed's figure. */
+export const partKey = (o: Order, p: Part) => `${o.receipt_id}:${p.part_id}`;
+export const approvedOf = (o: Order, p: Part, st: EtsyState) => st.part_marks?.[partKey(o, p)] ?? p.qty_approved;
+
+/** A plate's failed or rejected tries, newest first, for the failure log. */
+export function failedLog(o: Order): { plate: Plate; a: Attempt }[] {
+  return o.plates.flatMap((plate) => arr(plate.attempts).filter((a: Attempt) => a.result && a.result !== "ok").map((a: Attempt) => ({ plate, a })))
+    .sort((x, y) => String(y.a.started || "").localeCompare(String(x.a.started || "")));
 }
