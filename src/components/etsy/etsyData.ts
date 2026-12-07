@@ -5,17 +5,22 @@ export type Colour = { name?: string | null; hex?: string | null; grams?: number
 export type Spool = {
   id: string; name: string; material: string; brand: string; hex: string | null; gramsFull: number | null; gramsLeft: number | null;
   pct: number | null; amsSlot: number | null; costPerKg: number | null; source: string | null; low: boolean; note: string | null;
+  needed: number | null; shortBy: number | null;
 };
 export type Attempt = { started?: string | null; ended?: string | null; result?: string | null; minutes?: number | null; grams_used?: number | null; note?: string | null };
 export type Plate = {
   plate_id: string; name?: string | null; file?: string | null; est_minutes?: number | null; grams?: number | null;
   colours?: Colour[] | null; status?: string | null; attempts?: Attempt[] | null; accepted_at?: string | null;
+  parts?: string[] | null; kind?: string | null; thumb?: string | null; replaced_by?: string | null; note?: string | null;
 };
 export type Costs = {
   total_with_tax?: number | null; tax?: number | null; revenue?: number | null;
   etsy_fees?: { total?: number | null; transaction?: number | null; processing?: number | null; listing?: number | null; other?: number | null } | null;
   shipping_cost?: number | null; shipping_estimate?: number | null; filament_grams?: number | null; filament_cost?: number | null;
   profit?: number | null; margin_pct?: number | null; complete?: boolean | null; notes?: string[] | null;
+  est?: { filament_grams?: number | null; filament_cost?: number | null; shipping_cost?: number | null; profit?: number | null; margin_pct?: number | null } | null;
+  actual?: { filament_grams?: number | null; filament_cost?: number | null; shipping_cost?: number | null } | null;
+  reprint_grams?: number | null; reprint_cost?: number | null; flags?: string[] | null;
 };
 export type Order = {
   receipt_id: number | string; title: string; buyer: string; ship_by: string | null; days_left: number | null; created: string | null;
@@ -24,8 +29,9 @@ export type Order = {
 };
 export type Block = {
   plate_id?: string; order_id?: string | number; order_label?: string; name?: string; start: string; end: string; minutes?: number;
-  colours?: Colour[]; swap_needed?: (string | { name?: string; hex?: string })[]; starts_attended?: boolean;
+  colours?: (string | Colour)[]; swap_needed?: (string | { name?: string; hex?: string })[]; starts_attended?: boolean | null; running?: boolean;
 };
+export type Warn = { level: "info" | "warn" | "late"; short: string; detail: string };
 export type EtsyState = {
   plate_marks: Record<string, { status: string; at: string }>;
   order_notes: Record<string, string>;
@@ -56,6 +62,7 @@ export function spoolsOf(f: Feed): Spool[] {
       id: String(s.id ?? i), name: String(s.name ?? "Unnamed"), material: String(s.material ?? ""), brand: String(s.brand ?? ""),
       hex: s.colour_hex ?? null, gramsFull: num(s.grams_full), gramsLeft: num(s.grams_left), pct: num(s.pct_left),
       amsSlot: num(s.ams_slot), costPerKg: num(s.cost_per_kg), source: s.source ?? null, low: Boolean(s.low), note: null,
+      needed: num(s.needed_grams ?? s.needed_g), shortBy: num(s.short_by_grams ?? s.short_by_g),
     }));
   }
   // Older feed: filament.items from the ledger CSV, AMS slot matched on colour.
@@ -64,7 +71,7 @@ export function spoolsOf(f: Feed): Spool[] {
     return {
       id: String(i), name: String(s.colour ?? "Unnamed"), material: String(s.material ?? ""), brand: "", hex: s.hex ?? null,
       gramsFull: num(s.bought_g), gramsLeft: num(s.left_g), pct, amsSlot: slotOf.get(i) ?? null, costPerKg: null, source: "ledger",
-      low: s.flag === "low" || (pct != null && pct < 20), note: s.confidence ?? null,
+      low: s.flag === "low" || (pct != null && pct < 20), note: s.confidence ?? null, needed: num(s.needed_grams ?? s.needed_g), shortBy: num(s.short_by_grams ?? s.short_by_g),
     };
   });
 }
@@ -122,3 +129,58 @@ export const timeLabel = (iso: string) => {
 export const ageLabel = (min: number) => (min < 1 ? "just now" : min < 90 ? `${Math.round(min)} min ago` : min < 2880 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} days ago`);
 export const safeHex = (h: unknown): string | null => (typeof h === "string" && /^#[0-9a-f]{3,8}$/i.test(h) ? h : null);
 export { arr, num, section };
+
+/* ---------------------------------------------------------------- visuals -- */
+/** One colour per open order, shared by the order cards, the plate rows and the schedule bars. Index = position in the open list. */
+export const orderHue = (i: number) => `hsl(${(i * 67 + 205) % 360} 52% 42%)`;
+export function orderIndex(orders: Order[]): Map<string, number> {
+  const m = new Map<string, number>();
+  orders.filter((o) => o.open).forEach((o) => m.set(String(o.receipt_id), m.size));
+  return m;
+}
+export const shortWho = (o: Order) => (o.buyer.split(" · ")[0] || o.title).slice(0, 16);
+
+export type CostView = {
+  total: number | null; tax: number | null; fees: number | null; ship: number | null; filGood: number | null; reprintCost: number | null; reprintGrams: number | null;
+  profit: number | null; margin: number | null; est: boolean; flags: string[]; notes: string[];
+};
+const FLAG_RULES: [RegExp, string][] = [
+  [/shipping label not bought|shipping.*estimate|estimate.*shipping/i, "shipping est."], [/\$\/kg.*assum|assum.*\$\/kg/i, "$/kg assumed"],
+  [/unsliced/i, "plates unsliced"], [/attempt grams are estimates/i, "grams est."], [/not allocated/i, "ads not split"],
+];
+export function costView(o: Order): CostView | null {
+  const c = o.costs;
+  if (!c) return null;
+  const e = c.est || {};
+  const ship = e.shipping_cost ?? c.shipping_cost ?? c.shipping_estimate ?? null;
+  const fil = e.filament_cost ?? c.filament_cost ?? null;
+  const fg = e.filament_grams ?? c.filament_grams ?? null;
+  const attempts = o.plates.flatMap((p) => arr(p.attempts));
+  const bad = attempts.filter((a) => a.result && a.result !== "ok");
+  const rg = num(c.reprint_grams) ?? (attempts.length ? bad.reduce((a, x) => a + (x.grams_used || 0), 0) : null);
+  const rc = num(c.reprint_cost) ?? (rg != null && fil != null && fg ? Math.min(fil, (rg / fg) * fil) : null);
+  const profit = e.profit ?? c.profit ?? null;
+  const rev = c.revenue ?? (c.total_with_tax != null && c.tax != null ? c.total_with_tax - c.tax : null);
+  let margin = profit != null && rev ? (profit / rev) * 100 : null;
+  const mp = e.margin_pct ?? c.margin_pct ?? null;
+  if (margin == null && mp != null) margin = Math.abs(mp) <= 1 ? mp * 100 : mp;
+  const notes = arr(c.notes).map(String);
+  const flags = arr(c.flags).length ? arr(c.flags).map(String) : FLAG_RULES.filter(([re]) => notes.some((n) => re.test(n))).map(([, t]) => t);
+  return { total: c.total_with_tax ?? null, tax: c.tax ?? null, fees: c.etsy_fees?.total ?? null, ship, filGood: fil != null ? Math.max(0, fil - (rc || 0)) : null,
+    reprintCost: rc, reprintGrams: rg, profit, margin, est: c.complete !== true, flags, notes };
+}
+
+/** Warnings may be plain strings (old feed) or {level, short, detail}. */
+export function warnsOf(raw: unknown): Warn[] {
+  return arr(raw).map((w): Warn => {
+    if (w && typeof w === "object") {
+      const o = w as any;
+      return { level: o.level === "late" || o.level === "warn" ? o.level : "info", short: String(o.short ?? o.detail ?? "").slice(0, 48), detail: String(o.detail ?? o.short ?? "") };
+    }
+    const t = String(w ?? "");
+    const lvl: Warn["level"] = /late|miss|won't|will not/i.test(t) ? "late" : /rough|unknown|short|low|estimate/i.test(t) ? "warn" : "info";
+    const short = t.replace(/^.*?:\s*/, "").replace(/\(.*?\)/g, "").trim();
+    const head = t.split(":")[0].replace(/\s*\(.*$/, "").slice(0, 20);
+    return { level: lvl, short: (/rough|estimate/i.test(t) ? `${head}: rough date` : /unknown/i.test(t) ? `${head}: stock unknown` : short).slice(0, 40), detail: t };
+  });
+}

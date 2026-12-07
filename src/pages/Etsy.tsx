@@ -13,8 +13,8 @@ import { useSession, supabaseEnabled } from "../lib/supabase";
 import { deskFetch } from "../lib/deskAccess";
 import AuthPanel from "../components/AuthPanel";
 import { PageHeader } from "../components/ui";
-import { TopStrip, FilamentSection, OrdersSection, ScheduleSection, AdsSection, ListingsSection, TodoSection } from "../components/etsy/EtsyParts";
-import { EMPTY_STATE, ordersOf, section, type EtsyState, type Feed } from "../components/etsy/etsyData";
+import { TopStrip, FilamentSection, OrdersSection, PlatesSection, ScheduleSection, AdsSection, ListingsSection, TodoSection } from "../components/etsy/EtsyParts";
+import { EMPTY_STATE, ordersOf, orderIndex, section, type EtsyState, type Feed } from "../components/etsy/etsyData";
 import "../styles/etsy.css";
 
 const PREVIEW = import.meta.env.DEV && import.meta.env.VITE_ETSY_PREVIEW === "1";
@@ -92,6 +92,7 @@ export default function Etsy() {
   if (!feed) return <div className="ui-card">{err ? <span className="etsy-err">{err}</span> : "Loading the shop feed…"}</div>;
 
   const orders = ordersOf(feed);
+  const hues = orderIndex(orders);
   return (
     <div className="etsy-page">
       <PageHeader kicker="Private" title="Shop dashboard" sub={section(feed, "shop")?.name || "Etsy shop"}
@@ -100,10 +101,11 @@ export default function Etsy() {
       {err && <div className="etsy-err">Couldn't refresh: {err}</div>}
       {saveErr && <div className="etsy-err">{saveErr}</div>}
       <TopStrip feed={feed} orders={orders} now={now} />
-      <OrdersSection orders={orders} st={st} onMark={onMark} onNote={onNote} error={section(feed, "orders")?.error} />
-      <ScheduleSection feed={feed} />
+      <OrdersSection orders={orders} st={st} now={now} hues={hues} onNote={onNote} error={section(feed, "orders")?.error} />
+      <PlatesSection orders={orders} st={st} hues={hues} onMark={onMark} />
+      <ScheduleSection feed={feed} orders={orders} hues={hues} now={now} />
       <FilamentSection feed={feed} />
-      <AdsSection feed={feed} />
+      <AdsSection feed={feed} orders={orders} />
       <ListingsSection feed={feed} />
       <TodoSection st={st} onChange={(todos) => commit({ ...latest.current, todos })} />
     </div>
