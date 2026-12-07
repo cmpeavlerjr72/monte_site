@@ -105,6 +105,8 @@ const TestBets = lazyPage(() => import("./pages/TestBets"));
 // Owner-only traffic stats (2026-10-18): no nav entry; the server gates the data.
 const TrafficStats = lazyPage(() => import("./pages/TrafficStats"));
 const SimBook = lazyPage(() => import("./pages/SimBook"));
+// Owner-only Etsy shop dashboard (2026-12-07): no nav entry; the server gates the data.
+const Etsy = lazyPage(() => import("./pages/Etsy"));
 const Desk = lazyPage(() => import("./pages/Desk"));
 const DeskWrite = lazyPage(() => import("./pages/DeskWrite"));
 
@@ -253,6 +255,7 @@ export default function App() {
           {TEST_ROUTES && <Route path="/test-visual" element={<TestVisual />} />}
           <Route path="/stats" element={<TrafficStats />} />
           <Route path="/simbook" element={<SimBook />} />
+          <Route path="/etsy" element={<Etsy />} />
           <Route path="/desk" element={<Desk />} />
           <Route path="/desk/write/:id" element={<DeskWrite />} />
           {/* Hidden, DEV-ONLY: live-gamecast component harness vs any ESPN event */}

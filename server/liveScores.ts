@@ -15,6 +15,7 @@ import { fileURLToPath } from "url";
 import { cfbNameKey, pairKeyOf } from "./cfbNames.js";
 import { cbbNameKey, cbbPairKeyOf } from "./cbbNames.js";
 import { registerSimbook } from "./simbook.js";
+import { registerEtsy } from "./etsy.js";
 // ACCOUNTS (docs/ACCOUNTS_DESIGN.md): the SERVICE-ROLE client. It exists to do
 // three things and nothing else — verify JWTs, write app_orders rows, and read
 // allowlists. It is never exposed to a client and its key is never logged.
@@ -6116,6 +6117,16 @@ function deskGate(req: Request, res: Response, need: "writer" | "editor"): DeskS
 }
 
 app.use("/api/desk", supabaseAuth);
+
+// ETSY SHOP DASHBOARD (owner 2026-12-07): owner-only /api/etsy/*; the feed and state live in the private bucket (server/etsy.ts).
+app.use("/api/etsy", supabaseAuth);
+registerEtsy(app, {
+  accountsOn: Boolean(supa),
+  userOf: supaUserOf,
+  isOwner: (uid: string) => PORTAL_OWNER_UIDS.has(uid) || SIMBOOK_OWNER_UIDS.has(uid),
+  readObject: previewObject,
+  putJson: deskPutJson,
+});
 
 app.get("/api/desk/me", (req: Request, res: Response) => {
   res.set("Cache-Control", "no-store");

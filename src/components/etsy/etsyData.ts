@@ -1,0 +1,124 @@
+// src/components/etsy/etsyData.ts: the /etsy page's view of the PC feed (contract: one-offs/3d-prints/etsy/dashboard/CONTRACT.md).
+// Everything is optional: a section that is missing, null or failed renders as "not in the feed yet", never as a crash.
+
+export type Colour = { name?: string | null; hex?: string | null; grams?: number | null };
+export type Spool = {
+  id: string; name: string; material: string; brand: string; hex: string | null; gramsFull: number | null; gramsLeft: number | null;
+  pct: number | null; amsSlot: number | null; costPerKg: number | null; source: string | null; low: boolean; note: string | null;
+};
+export type Attempt = { started?: string | null; ended?: string | null; result?: string | null; minutes?: number | null; grams_used?: number | null; note?: string | null };
+export type Plate = {
+  plate_id: string; name?: string | null; file?: string | null; est_minutes?: number | null; grams?: number | null;
+  colours?: Colour[] | null; status?: string | null; attempts?: Attempt[] | null; accepted_at?: string | null;
+};
+export type Costs = {
+  total_with_tax?: number | null; tax?: number | null; revenue?: number | null;
+  etsy_fees?: { total?: number | null; transaction?: number | null; processing?: number | null; listing?: number | null; other?: number | null } | null;
+  shipping_cost?: number | null; shipping_estimate?: number | null; filament_grams?: number | null; filament_cost?: number | null;
+  profit?: number | null; margin_pct?: number | null; complete?: boolean | null; notes?: string[] | null;
+};
+export type Order = {
+  receipt_id: number | string; title: string; buyer: string; ship_by: string | null; days_left: number | null; created: string | null;
+  costs: Costs | null; plates: Plate[]; progress: { minutes_total?: number | null; minutes_accepted?: number | null; pct?: number | null } | null;
+  projected_finish: string | null; slack_hours: number | null; on_time: boolean | null; note: string | null; open: boolean;
+};
+export type Block = {
+  plate_id?: string; order_id?: string | number; order_label?: string; name?: string; start: string; end: string; minutes?: number;
+  colours?: Colour[]; swap_needed?: (string | { name?: string; hex?: string })[]; starts_attended?: boolean;
+};
+export type EtsyState = {
+  plate_marks: Record<string, { status: string; at: string }>;
+  order_notes: Record<string, string>;
+  todos: { id: string; text: string; done: boolean; at: string }[];
+};
+export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [] };
+
+export type Feed = any;
+const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const section = (f: Feed, k: string) => (f && typeof f[k] === "object" && f[k] ? f[k] : null);
+
+export function spoolsOf(f: Feed): Spool[] {
+  const fil = section(f, "filament");
+  const ams = arr(section(f, "printer")?.ams_spools);
+  // Old feed only: match each AMS slot to ONE ledger spool (same colour, material preferred), never two.
+  const taken = new Set<number>();
+  const slotOf = new Map<number, number>();
+  const items = arr(fil?.items);
+  for (const a of ams) {
+    const hex = String(a?.colour || "").toLowerCase();
+    const cands = items.map((it: any, i: number) => ({ it, i })).filter((x) => !taken.has(x.i) && String(x.it.hex || "").toLowerCase() === hex);
+    const best = cands.find((x) => String(x.it.material || "").toUpperCase().includes(String(a?.type || "?").toUpperCase())) || cands[0];
+    if (best) { taken.add(best.i); slotOf.set(best.i, Number(a.slot)); }
+  }
+  if (arr(fil?.spools).length) {
+    return arr(fil.spools).map((s: any, i: number): Spool => ({
+      id: String(s.id ?? i), name: String(s.name ?? "Unnamed"), material: String(s.material ?? ""), brand: String(s.brand ?? ""),
+      hex: s.colour_hex ?? null, gramsFull: num(s.grams_full), gramsLeft: num(s.grams_left), pct: num(s.pct_left),
+      amsSlot: num(s.ams_slot), costPerKg: num(s.cost_per_kg), source: s.source ?? null, low: Boolean(s.low), note: null,
+    }));
+  }
+  // Older feed: filament.items from the ledger CSV, AMS slot matched on colour.
+  return arr(fil?.items).map((s: any, i: number): Spool => {
+    const pct = num(s.left_pct);
+    return {
+      id: String(i), name: String(s.colour ?? "Unnamed"), material: String(s.material ?? ""), brand: "", hex: s.hex ?? null,
+      gramsFull: num(s.bought_g), gramsLeft: num(s.left_g), pct, amsSlot: slotOf.get(i) ?? null, costPerKg: null, source: "ledger",
+      low: s.flag === "low" || (pct != null && pct < 20), note: s.confidence ?? null,
+    };
+  });
+}
+
+export function ordersOf(f: Feed): Order[] {
+  const o = section(f, "orders");
+  const mk = (r: any, open: boolean): Order => {
+    const items = arr(r.items);
+    const costs: Costs | null = r.costs && typeof r.costs === "object" ? r.costs : null;
+    return {
+      receipt_id: r.receipt_id, title: items.map((i: any) => i.title).filter(Boolean)[0] || "Order",
+      buyer: [r.buyer_first_name, r.city && `${String(r.city).trim()}${r.state ? ", " + r.state : ""}`].filter(Boolean).join(" · "),
+      ship_by: r.ship_by ?? null, days_left: num(r.days_left), created: r.created ?? null,
+      costs: costs ?? (num(r.grandtotal) != null ? { total_with_tax: r.grandtotal, tax: num(r.tax), complete: false, notes: ["Only the order total is in the feed so far; no cost breakdown."] } : null),
+      plates: arr(r.plates), progress: r.progress ?? null, projected_finish: r.projected_finish ?? null,
+      slack_hours: num(r.slack_hours), on_time: typeof r.on_time === "boolean" ? r.on_time : null, note: r.buyer_note ?? null, open,
+    };
+  };
+  return [...arr(o?.open).map((r) => mk(r, true)), ...arr(o?.recent ?? o?.recent_completed).map((r) => mk(r, false))];
+}
+
+/** The page's own picture of a plate: the PC's status, overridden by a mark made on the page. */
+export function plateStatus(p: Plate, st: EtsyState): string {
+  return st.plate_marks[p.plate_id]?.status || p.status || "planned";
+}
+
+export function progressOf(o: Order, st: EtsyState): { total: number; done: number; pct: number; platesDone: number; platesTotal: number } | null {
+  if (o.plates.length) {
+    const total = o.plates.reduce((a, p) => a + (p.est_minutes || 0), 0);
+    const ok = o.plates.filter((p) => plateStatus(p, st) === "done");
+    const done = ok.reduce((a, p) => a + (p.est_minutes || 0), 0);
+    return { total, done, pct: total ? done / total : ok.length / o.plates.length, platesDone: ok.length, platesTotal: o.plates.length };
+  }
+  const pr = o.progress;
+  if (pr && pr.minutes_total) return { total: pr.minutes_total, done: pr.minutes_accepted || 0, pct: (pr.minutes_accepted || 0) / pr.minutes_total, platesDone: 0, platesTotal: 0 };
+  return null;
+}
+
+export const usd = (n: number | null | undefined, d = 2) =>
+  n == null ? "n/a" : (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+export const mins = (m: number | null | undefined) => {
+  if (m == null) return "n/a";
+  const h = Math.floor(m / 60), r = Math.round(m % 60);
+  return h ? `${h}h ${String(r).padStart(2, "0")}m` : `${r}m`;
+};
+export const dayLabel = (iso: string | null | undefined) => {
+  if (!iso) return "n/a";
+  const d = new Date(iso.length === 10 ? iso + "T12:00:00" : iso);
+  return isNaN(+d) ? iso : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+};
+export const timeLabel = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(+d) ? iso : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+};
+export const ageLabel = (min: number) => (min < 1 ? "just now" : min < 90 ? `${Math.round(min)} min ago` : min < 2880 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} days ago`);
+export const safeHex = (h: unknown): string | null => (typeof h === "string" && /^#[0-9a-f]{3,8}$/i.test(h) ? h : null);
+export { arr, num, section };
