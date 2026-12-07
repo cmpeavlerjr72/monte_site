@@ -9,7 +9,7 @@ export const Dot = ({ c, size = 12 }: { c: Colour | { hex?: string | null; name?
 export const Missing = ({ what, why }: { what: string; why?: string | null }) => (
   <div className="etsy-missing">{why ? `${what}: ${why}` : `${what} is not in the feed yet.`}</div>
 );
-export type IconName = "check" | "redo" | "undo" | "info" | "swap" | "flag" | "play" | "ring" | "x" | "waste" | "chev";
+export type IconName = "check" | "redo" | "undo" | "info" | "swap" | "flag" | "play" | "ring" | "x" | "waste" | "chev" | "pin" | "move" | "warn";
 const PATHS: Record<IconName, ReactNode> = {
   check: <path d="M4 12.5l5 5L20 6.5" />,
   redo: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4v5h-5" /></>,
@@ -22,6 +22,9 @@ const PATHS: Record<IconName, ReactNode> = {
   x: <path d="M6 6l12 12M18 6L6 18" />,
   waste: <><path d="M5 7h14l-1.2 13H6.2z" /><path d="M9 7V4h6v3" /></>,
   chev: <path d="M7 10l5 5 5-5" />,
+  pin: <><path d="M9 3h6l-1 6 3 3H7l3-3z" /><path d="M12 12v9" /></>,
+  move: <><path d="M12 3v18M3 12h18" /><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></>,
+  warn: <><path d="M12 3l10 18H2z" /><path d="M12 10v5" /><path d="M12 18v.2" /></>,
 };
 export const Icon = ({ n, size = 16 }: { n: IconName; size?: number }) => (
   <svg className="etsy-ico" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">{PATHS[n]}</svg>

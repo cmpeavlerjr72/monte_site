@@ -43,7 +43,24 @@ export function cleanEtsyState(b) {
             continue;
         overrides[k] = v.slice(0, 6).map((w) => ({ start: hhmm(w?.start), end: hhmm(w?.end) })).filter((w) => w.start && w.end);
     }
-    return { plate_marks: marks, order_notes: notes, todos, part_marks: partMarks, availability_overrides: overrides, updated: new Date().toISOString() };
+    // Drag-to-move pins: {plate_id: {start: "YYYY-MM-DDTHH:MM" (local), at: ISO}}; unpin: [plate_id]. Bad dates are dropped, 100 max each.
+    const localStart = (v) => {
+        if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(v))
+            return "";
+        const t = Date.parse(v + ":00Z");
+        const y = Number(v.slice(0, 4));
+        return Number.isFinite(t) && new Date(t).toISOString().slice(0, 16) === v && y >= 2020 && y <= 2100 ? v : "";
+    };
+    const pins = {};
+    for (const [k, v] of Object.entries(b?.schedule_pins && typeof b.schedule_pins === "object" && !Array.isArray(b.schedule_pins) ? b.schedule_pins : {}).slice(0, 100)) {
+        const id = str(k, 80), start = localStart(v?.start);
+        if (!id || !start)
+            continue;
+        const at = str(v?.at, 40);
+        pins[id] = { start, at: Number.isFinite(Date.parse(at)) ? at : new Date().toISOString() };
+    }
+    const unpin = [...new Set((Array.isArray(b?.schedule_unpin) ? b.schedule_unpin : []).slice(0, 100).map((x) => str(x, 80)).filter(Boolean))];
+    return { plate_marks: marks, order_notes: notes, todos, part_marks: partMarks, availability_overrides: overrides, schedule_pins: pins, schedule_unpin: unpin, updated: new Date().toISOString() };
 }
 const SIGN_TTL = 15 * 60;
 const signCache = new Map();

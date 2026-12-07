@@ -32,6 +32,7 @@ export default function Etsy() {
   const [now, setNow] = useState(() => Date.now());
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const latest = useRef(st); latest.current = st;
+  const feedRef = useRef<Feed | null>(null); feedRef.current = feed;
   const authed = PREVIEW || Boolean(session);
 
   const load = useCallback(async () => {
@@ -59,7 +60,10 @@ export default function Etsy() {
   /** Optimistic: show the change now, save the whole state after the previous save finished (so saves never cross). */
   const commit = useCallback((next: EtsyState) => {
     setSt(next); latest.current = next;
-    if (PREVIEW) return;
+    if (PREVIEW) { // dev preview: no server, but still send the PUT so tests can watch the body
+      fetch("/api/etsy/state", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(next) }).catch(() => {});
+      return;
+    }
     chain.current = chain.current.then(async () => {
       try {
         await deskFetch("/api/etsy/state", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(latest.current) });
@@ -81,6 +85,18 @@ export default function Etsy() {
     const ov = { ...latest.current.availability_overrides };
     if (wins) ov[date] = wins; else delete ov[date];
     commit({ ...latest.current, availability_overrides: ov });
+  }, [commit]);
+  /** Drag or "Move": pin a plate at a start ("YYYY-MM-DDTHH:MM", local); null releases it. The PC re-plans from state on its next sync. */
+  const onPin = useCallback((id: string, start: string | null) => {
+    const cur = latest.current;
+    const pins = { ...cur.schedule_pins };
+    // keep unpin ids only while the feed still shows the plate pinned (the PC drops them once it has applied them)
+    const sc = section(feedRef.current, "schedule");
+    const live = new Set<string>([...(Array.isArray(sc?.pins) ? sc.pins.map((x: any) => String(x?.plate_id)) : Object.keys(sc?.pins || {})),
+      ...((sc?.blocks || []) as any[]).filter((b) => b?.pinned).map((b) => String(b.plate_id))]);
+    let un = (cur.schedule_unpin || []).filter((x) => x !== id && live.has(x));
+    if (start) pins[id] = { start, at: new Date().toISOString() }; else { delete pins[id]; un = [...un, id]; }
+    commit({ ...cur, schedule_pins: pins, schedule_unpin: un.slice(-100) });
   }, [commit]);
   const onNote = useCallback((id: string, text: string) => {
     const notes = { ...latest.current.order_notes };
@@ -116,7 +132,7 @@ export default function Etsy() {
       {saveErr && <div className="etsy-err">{saveErr}</div>}
       <TopStrip feed={feed} orders={orders} now={now} />
       <OrdersSection orders={orders} st={st} now={now} hues={hues} onNote={onNote} onMark={onMark} onPart={onPart} error={section(feed, "orders")?.error} />
-      <ScheduleSection feed={feed} orders={orders} hues={hues} now={now} st={st} onOverride={onOverride} />
+      <ScheduleSection feed={feed} orders={orders} hues={hues} now={now} st={st} onOverride={onOverride} onPin={onPin} />
       <FilamentSection feed={feed} />
       <AdsSection feed={feed} orders={orders} />
       <ListingsSection feed={feed} />

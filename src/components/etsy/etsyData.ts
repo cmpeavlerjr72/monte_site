@@ -32,6 +32,7 @@ export type Order = {
 export type Block = {
   plate_id?: string; order_id?: string | number; order_label?: string; name?: string; start: string; end: string; minutes?: number;
   colours?: (string | Colour)[]; swap_needed?: (string | { name?: string; hex?: string })[]; starts_attended?: boolean | null; running?: boolean;
+  why?: string | null; pinned?: boolean; pin_conflict?: string | null; idle_before_min?: number | null;
 };
 export type Warn = { level: "info" | "warn" | "late"; short: string; detail: string };
 export type EtsyState = {
@@ -40,8 +41,11 @@ export type EtsyState = {
   todos: { id: string; text: string; done: boolean; at: string }[];
   part_marks: Record<string, number>;
   availability_overrides: Record<string, { start: string; end: string }[]>;
+  /** Drag-to-move: plate_id -> {start: local "YYYY-MM-DDTHH:MM", at: ISO}; schedule_unpin: plate ids to release. The PC re-plans from these. */
+  schedule_pins: Record<string, { start: string; at: string }>;
+  schedule_unpin: string[];
 };
-export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [], part_marks: {}, availability_overrides: {} };
+export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [], part_marks: {}, availability_overrides: {}, schedule_pins: {}, schedule_unpin: [] };
 
 export type Feed = any;
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);

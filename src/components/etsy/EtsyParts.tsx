@@ -109,6 +109,8 @@ export function FilamentSection({ feed }: { feed: Feed }) {
           {num(reuse.in_use) != null && <Chip tone="info">{reuse.in_use} in use</Chip>}
           {num(reuse.free) != null && <Chip tone="pos">{reuse.free} free</Chip>}
           {num(reuse.refills_waiting) != null && reuse.refills_waiting > 0 && <Chip>{reuse.refills_waiting} refills waiting</Chip>}
+          {num(reuse.on_order) != null && reuse.on_order > 0 && <Chip tone="info" title="Reusable spools ordered, not here yet">{reuse.on_order} on order</Chip>}
+          {num(reuse.free_after_delivery) != null && reuse.on_order > 0 && <Chip tone="pos">{reuse.free_after_delivery} free after delivery</Chip>}
           {num(reuse.need_to_buy) != null && <Chip tone={reuse.need_to_buy > 0 ? "warn" : "neutral"}>{reuse.need_to_buy > 0 ? `buy ${reuse.need_to_buy}` : "none to buy"}</Chip>}
         </div>
       )}
