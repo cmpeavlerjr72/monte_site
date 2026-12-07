@@ -171,24 +171,17 @@ export function AdsSection({ feed, orders }: { feed: Feed; orders: Order[] }) {
   const by = arr(ads?.by_listing);
   const ctx = ads?.context || {};
   const spend = num(ads?.total_spend);
-  // Sales since the first ad charge: the feed's own figure, else the sum of the orders it carries (no attribution either way).
+  // Orders since the first ad charge (the feed's own figure, else counted from the orders it carries); sales vs ads now lives in the P&L section.
   const since = String(ads?.first_charge_date || "");
   const derived = orders.filter((o) => o.costs?.revenue != null && (!since || (o.created && o.created >= since)));
   const revenue = num(ctx.revenue_since_first_charge) ?? (derived.length ? derived.reduce((a, o) => a + (o.costs!.revenue || 0), 0) : null);
   const nOrders = num(ctx.orders_since_first_charge) ?? (derived.length || null);
   const perOrder = num(ctx.spend_per_order) ?? (spend != null && nOrders ? spend / nOrders : null);
   const pctOf = num(ctx.spend_over_revenue_pct) ?? (spend != null && revenue ? (spend / revenue) * 100 : null);
-  const scale = Math.max(revenue ?? 0, spend ?? 0, 1);
   return (
     <Card title="Etsy Ads" kicker={spend != null ? `${usd(spend, 0)} spent` : undefined}>
       {!ads || !daily.length ? <Missing what="Ads spend" why={ads?.error} /> : (
         <>
-          {spend != null && revenue != null && (
-            <div className="etsy-sv">
-              <div className="etsy-sv__row"><span>Sales</span><div className="etsy-sv__bar"><i className="etsy-sv--sales" style={{ width: `${(revenue / scale) * 100}%` }}>{usd(revenue, 0)}</i></div></div>
-              <div className="etsy-sv__row"><span>Ads</span><div className="etsy-sv__bar"><i className="etsy-sv--spend" style={{ width: `${Math.max(9, (spend / scale) * 100)}%` }}>{usd(spend, 0)}</i></div></div>
-            </div>
-          )}
           <div className="etsy-chips">
             {perOrder != null && <Chip>{usd(perOrder, 0)} ad spend per order</Chip>}
             {pctOf != null && <Chip>{pctOf.toFixed(0)}% of sales</Chip>}

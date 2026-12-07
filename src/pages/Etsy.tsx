@@ -14,6 +14,7 @@ import { deskFetch } from "../lib/deskAccess";
 import AuthPanel from "../components/AuthPanel";
 import { PageHeader } from "../components/ui";
 import { TopStrip, FilamentSection, AdsSection, ListingsSection, TodoSection } from "../components/etsy/EtsyParts";
+import { PnlSection } from "../components/etsy/EtsyPnl";
 import { OrdersSection } from "../components/etsy/EtsyOrders";
 import { ScheduleSection } from "../components/etsy/EtsyCalendar";
 import { ImgCtx, makeImgLookup } from "../components/etsy/EtsyImg";
@@ -132,6 +133,7 @@ export default function Etsy() {
       {saveErr && <div className="etsy-err">{saveErr}</div>}
       <TopStrip feed={feed} orders={orders} now={now} />
       <OrdersSection orders={orders} st={st} now={now} hues={hues} onNote={onNote} onMark={onMark} onPart={onPart} error={section(feed, "orders")?.error} />
+      <PnlSection feed={feed} st={st} onChange={(p) => commit({ ...latest.current, ...p })} />
       <ScheduleSection feed={feed} orders={orders} hues={hues} now={now} st={st} onOverride={onOverride} onPin={onPin} />
       <FilamentSection feed={feed} />
       <AdsSection feed={feed} orders={orders} />

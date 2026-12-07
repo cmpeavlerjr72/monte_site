@@ -44,8 +44,12 @@ export type EtsyState = {
   /** Drag-to-move: plate_id -> {start: local "YYYY-MM-DDTHH:MM", at: ISO}; schedule_unpin: plate ids to release. The PC re-plans from these. */
   schedule_pins: Record<string, { start: string; at: string }>;
   schedule_unpin: string[];
+  /** P&L tracking (v5): entry id -> new filing; manual costs added on the page; ids of manual entries to delete. The PC applies them on its next build. */
+  pnl_overrides: Record<string, { bucket: string; category: string; at: string }>;
+  pnl_manual: { id: string; date: string; desc: string; amount: number; bucket: string; category: string; at: string }[];
+  pnl_manual_delete: string[];
 };
-export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [], part_marks: {}, availability_overrides: {}, schedule_pins: {}, schedule_unpin: [] };
+export const EMPTY_STATE: EtsyState = { plate_marks: {}, order_notes: {}, todos: [], part_marks: {}, availability_overrides: {}, schedule_pins: {}, schedule_unpin: [], pnl_overrides: {}, pnl_manual: [], pnl_manual_delete: [] };
 
 export type Feed = any;
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);

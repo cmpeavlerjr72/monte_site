@@ -40,13 +40,18 @@ function rateOk(key: string, n: number): boolean {
   return ok;
 }
 
+export const PNL_BUCKETS = ["revenue", "cogs", "operating", "startup", "inventory", "excluded"];
+export const PNL_CATEGORIES = ["sales", "etsy_transaction_fee", "etsy_processing_fee", "etsy_listing_fee", "ads", "shipping_label", "filament_used", "reprint_waste",
+  "filament_purchase", "equipment", "tools", "spools", "supplies", "packaging", "software", "other"];
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
 
 /** Reduce an incoming state to the contract's shape, dropping everything else. */
 export function cleanEtsyState(b: any): { plate_marks: Record<string, { status: string; at: string }>; order_notes: Record<string, string>;
   todos: { id: string; text: string; done: boolean; at: string }[]; part_marks: Record<string, number>;
   availability_overrides: Record<string, { start: string; end: string }[]>; schedule_pins: Record<string, { start: string; at: string }>;
-  schedule_unpin: string[]; updated: string } {
+  schedule_unpin: string[]; pnl_overrides: Record<string, { bucket: string; category: string; at: string }>;
+  pnl_manual: { id: string; date: string; desc: string; amount: number; bucket: string; category: string; at: string }[];
+  pnl_manual_delete: string[]; updated: string } {
   const marks: Record<string, { status: string; at: string }> = {};
   for (const [k, v] of Object.entries(b?.plate_marks && typeof b.plate_marks === "object" ? b.plate_marks : {}).slice(0, 500)) {
     const st = str((v as any)?.status, 12);
@@ -86,7 +91,33 @@ export function cleanEtsyState(b: any): { plate_marks: Record<string, { status: 
     pins[id] = { start, at: Number.isFinite(Date.parse(at)) ? at : new Date().toISOString() };
   }
   const unpin = [...new Set((Array.isArray(b?.schedule_unpin) ? b.schedule_unpin : []).slice(0, 100).map((x: unknown) => str(x, 80)).filter(Boolean))] as string[];
-  return { plate_marks: marks, order_notes: notes, todos, part_marks: partMarks, availability_overrides: overrides, schedule_pins: pins, schedule_unpin: unpin, updated: new Date().toISOString() };
+  // P&L tracking (v5): reclassify an entry, add a manual cost, delete a manual one. Bucket/category must be in the contract's enums.
+  const iso = (v: unknown) => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return "";
+    const y = Number(v.slice(0, 4));
+    return new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v && y >= 2020 && y <= 2100 ? v : "";
+  };
+  const okAt = (v: unknown) => { const a = str(v, 40); return Number.isFinite(Date.parse(a)) ? a : new Date().toISOString(); };
+  const bucketOk = (v: unknown) => typeof v === "string" && PNL_BUCKETS.includes(v);
+  const catOk = (v: unknown) => typeof v === "string" && PNL_CATEGORIES.includes(v);
+  const pnlOv: Record<string, { bucket: string; category: string; at: string }> = {};
+  for (const [k, v] of Object.entries(b?.pnl_overrides && typeof b.pnl_overrides === "object" && !Array.isArray(b.pnl_overrides) ? b.pnl_overrides : {}).slice(0, 500)) {
+    const id = str(k, 80);
+    if (!id || !bucketOk((v as any)?.bucket) || !catOk((v as any)?.category)) continue;
+    pnlOv[id] = { bucket: (v as any).bucket, category: (v as any).category, at: okAt((v as any)?.at) };
+  }
+  const pnlMan: { id: string; date: string; desc: string; amount: number; bucket: string; category: string; at: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of (Array.isArray(b?.pnl_manual) ? b.pnl_manual : []).slice(0, 300)) {
+    const id = str(m?.id, 60), date = iso(m?.date), desc = str(m?.desc, 120).trim(), amount = m?.amount;
+    if (!id || seen.has(id) || !date || !desc || typeof amount !== "number" || !Number.isFinite(amount) || Math.abs(amount) > 1_000_000) continue;
+    if (!bucketOk(m?.bucket) || !catOk(m?.category)) continue;
+    seen.add(id);
+    pnlMan.push({ id, date, desc, amount: Math.round(amount * 100) / 100, bucket: m.bucket, category: m.category, at: okAt(m?.at) });
+  }
+  const pnlDel = [...new Set((Array.isArray(b?.pnl_manual_delete) ? b.pnl_manual_delete : []).slice(0, 300).map((x: unknown) => str(x, 60)).filter(Boolean))] as string[];
+  return { plate_marks: marks, order_notes: notes, todos, part_marks: partMarks, availability_overrides: overrides, schedule_pins: pins, schedule_unpin: unpin,
+    pnl_overrides: pnlOv, pnl_manual: pnlMan, pnl_manual_delete: pnlDel, updated: new Date().toISOString() };
 }
 
 const SIGN_TTL = 15 * 60;
