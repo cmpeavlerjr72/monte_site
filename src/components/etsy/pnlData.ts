@@ -20,7 +20,7 @@ export const bucketLabel = (b: string) => BUCKETS.find((x) => x.k === b)?.label 
 export const CATS: Record<string, string> = {
   sales: "Sales", etsy_transaction_fee: "Etsy fee", etsy_processing_fee: "Card fee", etsy_listing_fee: "Listing fees", ads: "Ads", shipping_label: "Shipping",
   filament_used: "Filament", reprint_waste: "Reprints", filament_purchase: "Filament bought", equipment: "Equipment", tools: "Tools", spools: "Spools",
-  supplies: "Supplies", packaging: "Packaging", software: "Software", other: "Other",
+  supplies: "Supplies", packaging: "Packaging", software: "Software", other: "Other", sales_tax: "Sales tax", settlement: "Payout",
 };
 export const catLabel = (c: string) => CATS[c] || c.replace(/_/g, " ");
 /** Categories offered per bucket in the move sheet and the add form. */
@@ -30,7 +30,7 @@ export const CATS_FOR: Record<Bucket, string[]> = {
   operating: ["ads", "etsy_listing_fee", "packaging", "supplies", "software", "other"],
   startup: ["equipment", "tools", "spools", "supplies", "software", "other"],
   inventory: ["filament_purchase"],
-  excluded: ["other"],
+  excluded: ["sales_tax", "settlement", "other"],
 };
 const isBucket = (b: unknown): b is Bucket => BUCKETS.some((x) => x.k === b);
 

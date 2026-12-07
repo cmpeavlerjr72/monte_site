@@ -42,7 +42,7 @@ function rateOk(key: string, n: number): boolean {
 
 export const PNL_BUCKETS = ["revenue", "cogs", "operating", "startup", "inventory", "excluded"];
 export const PNL_CATEGORIES = ["sales", "etsy_transaction_fee", "etsy_processing_fee", "etsy_listing_fee", "ads", "shipping_label", "filament_used", "reprint_waste",
-  "filament_purchase", "equipment", "tools", "spools", "supplies", "packaging", "software", "other"];
+  "filament_purchase", "equipment", "tools", "spools", "supplies", "packaging", "software", "other", "sales_tax", "settlement"];
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
 
 /** Reduce an incoming state to the contract's shape, dropping everything else. */

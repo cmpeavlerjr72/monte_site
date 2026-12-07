@@ -423,3 +423,5 @@ polyline.etsy-pm__line { stroke: var(--text); stroke-width: 2.5; stroke-linejoin
   .etsy-trk__row { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .etsy-trk__row .etsy-chip { grid-column: 2 / -1; justify-self: start; }
 }
+.etsy-pnl__note summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.etsy-pnl__note { overflow-wrap: anywhere; }

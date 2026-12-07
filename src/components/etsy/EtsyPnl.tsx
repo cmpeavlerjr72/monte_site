@@ -181,7 +181,7 @@ function BucketPick({ bucket, category, onChange, only }: { bucket: Bucket; cate
       <div className="etsy-chips etsy-bp">{list.map((b) => <button type="button" key={b.k} className={`etsy-pick ${bucket === b.k ? "is-on" : ""}`} aria-pressed={bucket === b.k}
         onClick={() => onChange(b.k, CATS_FOR[b.k].includes(category) ? category : CATS_FOR[b.k][0])}>{b.label}</button>)}</div>
       <label className="etsy-fld"><span className="etsy-lab">Category</span>
-        <select value={category} onChange={(e) => onChange(bucket, e.target.value)}>{CATS_FOR[bucket].map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}</select></label>
+        <select value={category} onChange={(e) => onChange(bucket, e.target.value)}>{(CATS_FOR[bucket].includes(category) ? CATS_FOR[bucket] : [category, ...CATS_FOR[bucket]]).map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}</select></label>
     </>
   );
 }
@@ -240,7 +240,7 @@ function Tracking({ v, st, onChange }: { v: PnlView; st: EtsyState; onChange: (p
   const [more, setMore] = useState(false);
   const counts = useMemo(() => { const m: Record<string, number> = {}; v.entries.forEach((e) => { m[e.bucket] = (m[e.bucket] || 0) + 1; }); return m; }, [v.entries]);
   const rows = useMemo(() => {
-    const l = v.entries.filter((e) => f === "all" ? true : f === "filing" ? e.needsFiling : e.bucket === f);
+    const l = v.entries.filter((e) => f === "all" ? e.bucket !== "excluded" :  f === "filing" ? e.needsFiling : e.bucket === f);
     return [...l].sort((a, b) => Number(b.needsFiling) - Number(a.needsFiling) || b.date.localeCompare(a.date));
   }, [v.entries, f]);
   const cur = v.entries.find((e) => e.id === sel) || null;
@@ -250,7 +250,7 @@ function Tracking({ v, st, onChange }: { v: PnlView; st: EtsyState; onChange: (p
     <div className="etsy-trk">
       <div className="etsy-trk__bar">
         <button type="button" className="etsy-trk__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon n="chev" size={16} />Entries <b>{v.entries.length}</b>
+          <Icon n="chev" size={16} />Entries <b>{v.entries.length - (counts.excluded || 0)}</b>
           {v.uncategorised > 0 && <Chip tone="warn" icon="warn">{v.uncategorised} to file</Chip>}
           {v.pendingN > 0 && <Chip tone="info">{v.pendingN} pending</Chip>}
         </button>
@@ -314,7 +314,7 @@ export function PnlSection({ feed, st, onChange }: { feed: Feed; st: EtsyState; 
             <CatList title="Start-up by category" m={v.sum.startup} tone="su" />
           </div>
           <Tracking v={v} st={st} onChange={onChange} />
-          {v.estNote && <div className="etsy-fine">{v.estNote}</div>}
+          {v.estNote && <details className="etsy-fine etsy-pnl__note"><summary>How the estimates work</summary>{v.estNote}</details>}
         </div>
       )}
     </Card>
